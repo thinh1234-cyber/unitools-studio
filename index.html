@@ -3,15 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TheBestPDF - Chuyển MP4 sang GIF</title>
+  <title>UniTools Studio - Video to GIF, Tách nền & Sticker</title>
+  <meta name="description" content="Bộ công cụ xử lý ảnh & video 100% client-side: Video to GIF, tách nền AI và tạo Sticker GIF ngay trên trình duyệt.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=2.1">
   <!-- FFmpeg.wasm CDN -->
-  <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.11.6/dist/ffmpeg.min.js"></script>
+  <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.11.6/dist/ffmpeg.min.js" defer></script>
   <!-- Gifshot Fallback (for environments without SharedArrayBuffer/COOP headers) -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gifshot/0.3.2/gifshot.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gifshot/0.3.2/gifshot.min.js" defer></script>
 </head>
 <body>
   <!-- Header / Navigation -->
@@ -19,12 +20,12 @@
     <div class="nav-container">
       <div class="logo">
         <svg class="logo-icon" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <rect width="32" height="32" rx="16" fill="#2563eb"/>
-          <path d="M10 9C10 7.89543 10.8954 7 12 7H18L23 12V23C23 24.1046 22.1046 25 21 25H12C10.8954 25 10 24.1046 10 23V9Z" fill="white" fill-opacity="0.2"/>
-          <path d="M12 10C12 8.89543 12.8954 8 14 8H18.5L22 11.5V22C22 23.1046 21.1046 24 20 24H14C12.8954 24 12 23.1046 12 22V10Z" fill="white"/>
-          <path d="M18.5 8V11.5H22L18.5 8Z" fill="#93c5fd"/>
+          <rect width="32" height="32" rx="8" fill="#2563eb"/>
+          <rect x="6" y="7" width="20" height="18" rx="4" stroke="white" stroke-opacity="0.35" stroke-width="1.5"/>
+          <path d="M11 10.5V17.5C11 20.2614 13.2386 22.5 16 22.5C18.7614 22.5 21 20.2614 21 17.5V10.5" stroke="white" stroke-width="2.6" stroke-linecap="round"/>
+          <circle cx="21" cy="10.5" r="1.5" fill="#93c5fd"/>
         </svg>
-        <span class="logo-text">TheBestPDF</span>
+        <span class="logo-text">UniTools Studio</span>
       </div>
       <!-- Navigation Tabs -->
       <nav class="nav-tabs" id="mainNavTabs">
@@ -34,21 +35,21 @@
         </button>
         <button type="button" class="tab-btn" data-tab="remove-bg">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><line x1="20" y1="4" x2="8.12" y2="15.88"></line><line x1="14.47" y1="14.48" x2="20" y2="20"></line><line x1="8.12" y1="8.12" x2="12" y2="12"></line></svg>
-          <span>Remove Background</span>
+          <span>Tách nền</span>
         </button>
         <button type="button" class="tab-btn" data-tab="image-to-sticker">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-          <span>Image to Sticker GIF</span>
+          <span>Sticker GIF</span>
         </button>
       </nav>
       <div class="header-badges">
-        <span id="engineBadge" class="badge badge-info">Initializing Engine...</span>
+        <span id="engineBadge" class="badge badge-info">Đang khởi tạo Engine...</span>
         <button type="button" id="btnShutdownServer" class="btn-shutdown" title="Đóng server và thoát">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
             <line x1="12" y1="2" x2="12" y2="12"></line>
           </svg>
-          <span>Exit</span>
+          <span>Thoát</span>
         </button>
       </div>
     </div>
@@ -59,7 +60,7 @@
     <!-- Tab 1: Video to GIF -->
     <div id="tabVideoToGif" class="tab-content-panel active">
       <!-- Initial Upload Dropzone (shown when no video is loaded) -->
-      <section id="uploadSection" class="upload-section hidden">
+      <section id="uploadSection" class="upload-section">
       <div class="upload-card" id="dropZone">
         <input type="file" id="videoFileInput" accept="video/mp4,video/webm,video/quicktime,video/mkv" class="file-input-hidden">
         <div class="upload-icon-circle">
@@ -70,7 +71,7 @@
           </svg>
         </div>
         <h2>Chọn video để chuyển sang GIF</h2>
-        <p class="upload-hint">Kéo thả file MP4 vào đây hoặc bấm nút bên dưới</p>
+        <p class="upload-hint">Kéo thả file MP4, WebM hoặc MOV vào đây, hoặc bấm nút bên dưới</p>
         <div class="upload-actions">
           <button type="button" class="btn btn-primary" id="btnSelectFile">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -88,14 +89,14 @@
       </div>
     </section>
 
-    <!-- Editor Workspace (matches the screenshot layout) -->
-    <div id="editorSection" class="editor-layout">
+    <!-- Editor Workspace -->
+    <div id="editorSection" class="editor-layout hidden">
       <!-- Left Column: Video Preview and Timeline Trimmer -->
       <section class="left-panel">
         <div class="file-meta-bar">
           <div class="file-meta-info">
-            <span class="file-name" id="fileNameDisplay" title="SaveTik.io_7619713249751190802_hd.mp4">SaveTik.io_7619713249751190802_hd.mp4</span>
-            <span class="file-size" id="fileSizeDisplay">13.1MB</span>
+            <span class="file-name" id="fileNameDisplay" title="">Chưa chọn file</span>
+            <span class="file-size" id="fileSizeDisplay">-</span>
           </div>
           <button type="button" class="btn-change-file" id="btnChangeFile">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -103,7 +104,7 @@
               <polyline points="1 20 1 14 7 14"></polyline>
               <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
             </svg>
-            <span>Change file</span>
+            <span>Đổi video</span>
           </button>
         </div>
 
@@ -113,7 +114,7 @@
             Trình duyệt của bạn không hỗ trợ thẻ video.
           </video>
           <!-- Custom Play/Pause Overlay Button -->
-          <button type="button" class="video-play-btn" id="videoPlayOverlayBtn" aria-label="Play/Pause">
+          <button type="button" class="video-play-btn" id="videoPlayOverlayBtn" aria-label="Phát hoặc tạm dừng">
             <svg id="playIcon" width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
               <polygon points="5 3 19 12 5 21 5 3"></polygon>
             </svg>
@@ -128,7 +129,7 @@
               <svg id="ctrlPlayIcon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
               <svg id="ctrlPauseIcon" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
             </button>
-            <span class="ctrl-time" id="ctrlTimeDisplay">0:00 / 0:08</span>
+            <span class="ctrl-time" id="ctrlTimeDisplay">0:00 / 0:00</span>
             <div class="ctrl-spacer"></div>
             <button type="button" id="ctrlMuteBtn" class="ctrl-btn">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -139,15 +140,15 @@
           </div>
         </div>
 
-        <!-- Instructional caption matching the design -->
-        <p class="trim-hint">Choose 2 to 6 seconds of your video to turn into a GIF.</p>
+        <!-- Instructional caption -->
+        <p class="trim-hint">Chọn đoạn từ 2 đến 6 giây trong video để chuyển sang GIF.</p>
 
         <!-- Dual-Handle Timeline Trimmer -->
         <div class="timeline-wrapper">
           <!-- Time marks on top -->
           <div class="timeline-ticks">
             <span id="tickStart">0:00</span>
-            <span id="tickMid">0:05</span>
+            <span id="tickMid">0:04</span>
             <span id="tickEnd">0:08</span>
           </div>
 
@@ -180,12 +181,12 @@
       <!-- Right Column: GIF Settings Sidebar -->
       <aside class="right-panel">
         <div class="settings-card">
-          <h2 class="settings-title">GIF settings</h2>
+          <h2 class="settings-title">Cấu hình GIF</h2>
 
           <!-- Setting: Ratio -->
           <div class="setting-group">
-            <label class="setting-label" for="ratioSelect">Ratio</label>
-            <p class="setting-desc">Choose the ratio that suits you best.</p>
+            <label class="setting-label" for="ratioSelect">Tỉ lệ khung hình</label>
+            <p class="setting-desc">Chọn tỉ lệ phù hợp nhất với nhu cầu của bạn.</p>
             <div class="select-wrapper">
               <svg class="select-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
@@ -193,19 +194,19 @@
                 <line x1="12" y1="17" x2="12" y2="21"></line>
               </svg>
               <select id="ratioSelect" class="form-select">
-                <option value="16:9" selected>Widescreen 16:9</option>
-                <option value="original">Original (Keep Source)</option>
-                <option value="1:1">Square 1:1</option>
-                <option value="9:16">Portrait 9:16 (Story/TikTok)</option>
-                <option value="4:3">Standard 4:3</option>
+                <option value="16:9" selected>Màn rộng 16:9</option>
+                <option value="original">Gốc (Giữ nguyên tỉ lệ)</option>
+                <option value="1:1">Vuông 1:1</option>
+                <option value="9:16">Dọc 9:16 (Story/TikTok)</option>
+                <option value="4:3">Tiêu chuẩn 4:3</option>
               </select>
             </div>
           </div>
 
           <!-- Setting: Speed -->
           <div class="setting-group">
-            <label class="setting-label">Speed</label>
-            <p class="setting-desc">Choose the speed of your GIF.</p>
+            <label class="setting-label">Tốc độ phát</label>
+            <p class="setting-desc">Điều chỉnh tốc độ chuyển động của GIF.</p>
             <div class="speed-pill-group" id="speedGroup">
               <button type="button" class="speed-pill" data-speed="0.5">0.5x</button>
               <button type="button" class="speed-pill active" data-speed="1.0">1x</button>
@@ -217,8 +218,8 @@
 
           <!-- Setting: Frame rate (FPS) -->
           <div class="setting-group">
-            <label class="setting-label" for="fpsSelect">Frame rate (FPS)</label>
-            <p class="setting-desc">More frames look smoother but add to file size.</p>
+            <label class="setting-label" for="fpsSelect">Tốc độ khung hình (FPS)</label>
+            <p class="setting-desc">FPS càng cao càng mượt nhưng dung lượng càng lớn.</p>
             <div class="select-wrapper">
               <select id="fpsSelect" class="form-select">
                 <option value="10" selected>10 FPS</option>
@@ -231,12 +232,12 @@
 
           <!-- Setting: GIF Quality -->
           <div class="setting-group">
-            <label class="setting-label" for="qualitySelect">GIF's quality</label>
+            <label class="setting-label" for="qualitySelect">Chất lượng GIF</label>
             <div class="select-wrapper">
               <select id="qualitySelect" class="form-select">
-                <option value="high" selected>High (2-Pass PaletteGen)</option>
-                <option value="medium">Medium (Standard)</option>
-                <option value="low">Low (Compact File Size)</option>
+                <option value="high" selected>Cao (2-Pass PaletteGen)</option>
+                <option value="medium">Trung bình (Tiêu chuẩn)</option>
+                <option value="low">Thấp (Dung lượng nhẹ)</option>
               </select>
             </div>
           </div>
@@ -256,6 +257,127 @@
       </aside>
     </div>
     </div> <!-- /tabVideoToGif -->
+
+    <!-- Tab 2: Remove Background (Tách nền) -->
+    <div id="tabRemoveBg" class="tab-content-panel hidden">
+      <div class="bg-remover-wrapper">
+        <!-- Top Toolbar -->
+        <div class="bg-remover-toolbar">
+          <div class="toolbar-group">
+            <button type="button" id="btnAutoRemoveAI" class="btn btn-primary btn-auto-ai">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+              </svg>
+              <span>Tách nền AI tự động</span>
+            </button>
+          </div>
+
+          <div class="toolbar-divider"></div>
+
+          <!-- Manual Tools -->
+          <div class="toolbar-group">
+            <span class="toolbar-label">Thủ công:</span>
+            <div class="speed-pill-group tool-pill-group" id="bgToolGroup">
+              <button type="button" class="speed-pill active" data-tool="eraser" title="Tẩy xóa vùng thừa">
+                Tẩy
+              </button>
+              <button type="button" class="speed-pill" data-tool="restore" title="Khôi phục vùng gốc">
+                Khôi phục
+              </button>
+              <button type="button" class="speed-pill" data-tool="wand" title="Đũa thần chọn màu">
+                Đũa thần
+              </button>
+            </div>
+          </div>
+
+          <div class="toolbar-divider"></div>
+
+          <!-- Brush Size Slider -->
+          <div class="toolbar-group slider-group" id="brushSizeGroup">
+            <span class="toolbar-label">Cọ: <b id="brushSizeDisplay">50px</b></span>
+            <input type="range" id="brushSizeSlider" min="5" max="250" value="50" class="range-slider">
+          </div>
+
+          <!-- Wand Tolerance Slider -->
+          <div class="toolbar-group slider-group hidden" id="wandTolGroup">
+            <span class="toolbar-label">Độ nhạy: <b id="wandTolDisplay">35</b></span>
+            <input type="range" id="wandTolSlider" min="5" max="120" value="35" class="range-slider">
+          </div>
+
+          <div class="toolbar-divider"></div>
+
+          <!-- Zoom & History -->
+          <div class="toolbar-group">
+            <button type="button" class="btn-icon" id="btnZoomOut" title="Thu nhỏ">-</button>
+            <span class="zoom-text" id="zoomDisplay">100%</span>
+            <button type="button" class="btn-icon" id="btnZoomIn" title="Phóng to">+</button>
+            <button type="button" class="btn-icon" id="btnBgUndo" title="Hoàn tác" disabled>↩</button>
+            <button type="button" class="btn-icon" id="btnBgRedo" title="Làm lại" disabled>↪</button>
+            <button type="button" class="btn-icon" id="btnBgReset" title="Khôi phục ảnh ban đầu">Đặt lại</button>
+          </div>
+
+          <div class="toolbar-spacer"></div>
+
+          <div class="toolbar-group">
+            <input type="file" id="bgImgInput" accept="image/*" class="file-input-hidden">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnChangeBgImg">Đổi ảnh khác</button>
+          </div>
+        </div>
+
+        <!-- Canvas Workspace Area -->
+        <div class="bg-canvas-area" id="bgCanvasArea">
+          <!-- Initial Empty Dropzone -->
+          <div id="bgEmptyNotice" class="upload-card" style="margin: 40px auto;">
+            <div class="upload-icon-circle">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2">
+                <circle cx="6" cy="6" r="3"></circle>
+                <circle cx="6" cy="18" r="3"></circle>
+                <line x1="20" y1="4" x2="8.12" y2="15.88"></line>
+                <line x1="14.47" y1="14.48" x2="20" y2="20"></line>
+              </svg>
+            </div>
+            <h3>Chọn ảnh cần tách nền</h3>
+            <p class="upload-hint">Tách nền tự động bằng AI trên trình duyệt hoặc xóa thủ công với cọ & đũa thần</p>
+            <div class="upload-actions">
+              <button type="button" class="btn btn-primary" id="btnSelectBgImg">Chọn ảnh từ máy</button>
+              <button type="button" class="btn btn-secondary" id="btnLoadBgDemo">Dùng ảnh mẫu thử nghiệm</button>
+            </div>
+          </div>
+
+          <!-- Working Canvas Viewport (hidden until loaded) -->
+          <div class="canvas-scroll-viewport hidden" id="canvasScrollViewport">
+            <div class="canvas-scroll-wrapper" id="canvasScrollWrapper">
+              <canvas id="bgRemoverCanvas"></canvas>
+              <!-- Brush Cursor Indicator -->
+              <div id="brushCursor" class="brush-cursor"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Action Bar -->
+        <div class="bg-remover-bottom-bar hidden" id="bgBottomBar">
+          <div class="bg-status-text" id="bgStatusText">
+            Sẵn sàng: Dùng cọ Tẩy để xóa nền hoặc bấm "Tách nền AI tự động".
+          </div>
+          <div class="bg-actions-group">
+            <button type="button" class="btn btn-primary" id="btnDownloadPng">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>Tải file PNG trong suốt</span>
+            </button>
+            <button type="button" class="btn btn-success" id="btnSendToImagesToGif">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+              </svg>
+              <span>Tạo Sticker từ ảnh này</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <!-- Tab 3: Image to Sticker GIF (Chuyển ảnh thành Sticker GIF gửi chat) -->
     <div id="tabImageToSticker" class="tab-content-panel hidden">
@@ -287,8 +409,8 @@
                 <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
               </svg>
             </div>
-            <h3>Chọn ảnh để biến thành Sticker GIF</h3>
-            <p class="upload-hint">Nên dùng ảnh đã tách nền hoặc nạp ảnh từ tab Remove Background</p>
+            <h3>Chọn ảnh để tạo Sticker GIF</h3>
+            <p class="upload-hint">Nên dùng ảnh đã tách nền hoặc nạp ảnh từ tab Tách nền</p>
             <div class="upload-actions">
               <button type="button" class="btn btn-primary" id="btnSelectStickerImg">Chọn ảnh từ máy</button>
               <button type="button" class="btn btn-secondary" id="btnLoadSampleSticker">Dùng ảnh sticker mẫu</button>
@@ -302,7 +424,7 @@
             </div>
             <div class="sticker-preview-bar">
               <button type="button" id="btnToggleStickerPlay" class="ctrl-btn">
-                <span>⏸ Tạm dừng</span>
+                <span>Tạm dừng</span>
               </button>
               <span class="ctrl-time" id="stickerDimensionText">512 x 512 px (Chuẩn Telegram / Zalo)</span>
             </div>
@@ -316,7 +438,7 @@
 
             <!-- Sticker Animation Effect -->
             <div class="setting-group">
-              <label class="setting-label">Hiệu ứng Animation</label>
+              <label class="setting-label">Hiệu ứng chuyển động</label>
               <p class="setting-desc">Tạo chuyển động nhún nhảy vui nhộn cho sticker.</p>
               <div class="speed-pill-group" id="stickerAnimGroup">
                 <button type="button" class="speed-pill active" data-anim="wiggle">Lắc lư</button>
@@ -341,8 +463,8 @@
 
             <!-- Caption / Meme Text -->
             <div class="setting-group">
-              <label class="setting-label" for="stickerCaptionInput">Chữ trên Sticker (Meme Text)</label>
-              <input type="text" id="stickerCaptionInput" class="form-select" placeholder="Ví dụ: Ủa gì dợ?, Cười ỉa, Chê..." maxlength="25" style="cursor: text;">
+              <label class="setting-label" for="stickerCaptionInput">Chữ trên Sticker</label>
+              <input type="text" id="stickerCaptionInput" class="form-select" placeholder="Ví dụ: Ủa gì dợ?, Chê..." maxlength="25" style="cursor: text;">
             </div>
 
             <!-- Animation Speed -->
@@ -350,9 +472,9 @@
               <label class="setting-label" for="stickerSpeedSelect">Tốc độ chuyển động</label>
               <div class="select-wrapper">
                 <select id="stickerSpeedSelect" class="form-select">
-                  <option value="8">Chậm rãi (8 FPS)</option>
+                  <option value="8">Chậm (8 FPS)</option>
                   <option value="10" selected>Tiêu chuẩn (10 FPS)</option>
-                  <option value="15">Nhanh & Mượt (15 FPS)</option>
+                  <option value="15">Nhanh & mượt (15 FPS)</option>
                 </select>
               </div>
             </div>
@@ -370,130 +492,10 @@
               <button type="button" id="btnExportStickerPng" class="btn btn-secondary btn-full-width">
                 Tải ảnh Sticker PNG tĩnh
               </button>
+              <p class="setting-desc" style="margin-top: 4px; margin-bottom: 0;">Lưu ý: Sticker GIF ở chế độ Canvas trên trình duyệt có thể mất độ trong suốt bán phần (alpha); file PNG giữ đầy đủ nền trong suốt.</p>
             </div>
           </div>
         </aside>
-      </div>
-    </div>
-
-    <!-- Tab 3: Remove Background (Tách nền) -->
-    <div id="tabRemoveBg" class="tab-content-panel hidden">
-      <div class="bg-remover-wrapper">
-        <!-- Top Toolbar -->
-        <div class="bg-remover-toolbar">
-          <div class="toolbar-group">
-            <button type="button" id="btnAutoRemoveAI" class="btn btn-primary btn-auto-ai">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-              </svg>
-              <span>Auto AI Tách Nền</span>
-            </button>
-          </div>
-
-          <div class="toolbar-divider"></div>
-
-          <!-- Manual Tools -->
-          <div class="toolbar-group">
-            <span class="toolbar-label">Thủ công:</span>
-            <div class="speed-pill-group tool-pill-group" id="bgToolGroup">
-              <button type="button" class="speed-pill active" data-tool="eraser" title="Tẩy xóa vùng thừa">
-                🖌️ Tẩy
-              </button>
-              <button type="button" class="speed-pill" data-tool="restore" title="Khôi phục vùng gốc">
-                🔄 Khôi phục
-              </button>
-              <button type="button" class="speed-pill" data-tool="wand" title="Đũa thần chọn màu">
-                🪄 Đũa thần
-              </button>
-            </div>
-          </div>
-
-          <div class="toolbar-divider"></div>
-
-          <!-- Brush Size Slider -->
-          <div class="toolbar-group slider-group" id="brushSizeGroup">
-            <span class="toolbar-label">Cọ: <b id="brushSizeDisplay">50px</b></span>
-            <input type="range" id="brushSizeSlider" min="5" max="250" value="50" class="range-slider">
-          </div>
-
-          <!-- Wand Tolerance Slider -->
-          <div class="toolbar-group slider-group hidden" id="wandTolGroup">
-            <span class="toolbar-label">Độ nhạy (Tolerance): <b id="wandTolDisplay">35</b></span>
-            <input type="range" id="wandTolSlider" min="5" max="120" value="35" class="range-slider">
-          </div>
-
-          <div class="toolbar-divider"></div>
-
-          <!-- Zoom & History -->
-          <div class="toolbar-group">
-            <button type="button" class="btn-icon" id="btnZoomOut" title="Thu nhỏ">-</button>
-            <span class="zoom-text" id="zoomDisplay">100%</span>
-            <button type="button" class="btn-icon" id="btnZoomIn" title="Phóng to">+</button>
-            <button type="button" class="btn-icon" id="btnBgUndo" title="Undo" disabled>↩</button>
-            <button type="button" class="btn-icon" id="btnBgRedo" title="Redo" disabled>↪</button>
-            <button type="button" class="btn-icon" id="btnBgReset" title="Khôi phục ảnh ban đầu">Reset</button>
-          </div>
-
-          <div class="toolbar-spacer"></div>
-
-          <div class="toolbar-group">
-            <input type="file" id="bgImgInput" accept="image/*" class="file-input-hidden">
-            <button type="button" class="btn btn-secondary btn-sm" id="btnChangeBgImg">Đổi ảnh khác</button>
-          </div>
-        </div>
-
-        <!-- Canvas Workspace Area -->
-        <div class="bg-canvas-area" id="bgCanvasArea">
-          <!-- Initial Empty Dropzone -->
-          <div id="bgEmptyNotice" class="upload-card" style="margin: 40px auto;">
-            <div class="upload-icon-circle">
-              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2">
-                <circle cx="6" cy="6" r="3"></circle>
-                <circle cx="6" cy="18" r="3"></circle>
-                <line x1="20" y1="4" x2="8.12" y2="15.88"></line>
-                <line x1="14.47" y1="14.48" x2="20" y2="20"></line>
-              </svg>
-            </div>
-            <h3>Chọn ảnh cần tách nền</h3>
-            <p class="upload-hint">Tách nền tự động bằng AI WebAssembly hoặc xóa thủ công với cọ & đũa thần</p>
-            <div class="upload-actions">
-              <button type="button" class="btn btn-primary" id="btnSelectBgImg">Chọn ảnh từ máy</button>
-              <button type="button" class="btn btn-secondary" id="btnLoadBgDemo">Dùng ảnh mẫu thử nghiệm</button>
-            </div>
-          </div>
-
-          <!-- Working Canvas Viewport (hidden until loaded) -->
-          <div class="canvas-scroll-viewport hidden" id="canvasScrollViewport">
-            <div class="canvas-scroll-wrapper" id="canvasScrollWrapper">
-              <canvas id="bgRemoverCanvas"></canvas>
-              <!-- Brush Cursor Indicator -->
-              <div id="brushCursor" class="brush-cursor"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Bottom Action Bar -->
-        <div class="bg-remover-bottom-bar hidden" id="bgBottomBar">
-          <div class="bg-status-text" id="bgStatusText">
-            Sẵn sàng: Dùng cọ Tẩy để xóa nền hoặc bấm "Auto AI Tách Nền".
-          </div>
-          <div class="bg-actions-group">
-            <button type="button" class="btn btn-primary" id="btnDownloadPng">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="7 10 12 15 17 10"></polyline>
-                <line x1="12" y1="15" x2="12" y2="3"></line>
-              </svg>
-              <span>Tải file PNG trong suốt</span>
-            </button>
-            <button type="button" class="btn btn-success" id="btnSendToImagesToGif">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-              </svg>
-              <span>🌟 Tạo Sticker từ ảnh này ➔</span>
-            </button>
-          </div>
-        </div>
       </div>
     </div>
   </main>
@@ -516,11 +518,11 @@
   <div id="resultModal" class="modal-overlay hidden">
     <div class="modal-card result-modal-card">
       <div class="modal-header">
-        <h3>Hoàn tất chuyển đổi! 🎉</h3>
+        <h3>Hoàn tất chuyển đổi!</h3>
         <button type="button" id="btnCloseResult" class="btn-close-modal">&times;</button>
       </div>
       <div class="result-preview-box">
-        <img id="resultGifImg" alt="Resulting GIF">
+        <img id="resultGifImg" alt="Ảnh GIF kết quả">
       </div>
       <div class="result-details">
         <div class="result-stat">
@@ -568,9 +570,9 @@
   </div>
 
   <!-- Application Logic Modules -->
-  <script src="ffmpeg-engine.js?v=2.1"></script>
-  <script src="bg-remover.js?v=2.1"></script>
-  <script src="sticker-maker.js?v=2.1"></script>
-  <script src="app.js?v=2.1"></script>
+  <script src="ffmpeg-engine.js?v=2.1" defer></script>
+  <script src="bg-remover.js?v=2.1" defer></script>
+  <script src="sticker-maker.js?v=2.1" defer></script>
+  <script src="app.js?v=2.1" defer></script>
 </body>
 </html>

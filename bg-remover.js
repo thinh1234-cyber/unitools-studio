@@ -52,7 +52,13 @@ class BackgroundRemover {
     return new Promise((resolve, reject) => {
       this.sourceBlob = fileOrBlob;
       const img = new Image();
+      const objectUrl = typeof fileOrBlob === 'string' ? null : URL.createObjectURL(fileOrBlob);
+      const cleanupUrl = () => {
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+      };
+
       img.onload = () => {
+        cleanupUrl();
         this.originalImage = img;
 
         // Auto-scale working resolution to max 1280px to guarantee smooth performance
@@ -93,8 +99,11 @@ class BackgroundRemover {
         this.render();
         resolve(img);
       };
-      img.onerror = reject;
-      img.src = typeof fileOrBlob === 'string' ? fileOrBlob : URL.createObjectURL(fileOrBlob);
+      img.onerror = (err) => {
+        cleanupUrl();
+        reject(err);
+      };
+      img.src = objectUrl || fileOrBlob;
     });
   }
 
@@ -183,7 +192,7 @@ class BackgroundRemover {
   }
 
   updateCursorSize() {
-    if (!this.brushCursor) return;
+    if (!this.brushCursor || !this.canvas || !this.imageWidth) return;
     const rect = this.canvas.getBoundingClientRect();
     const displayScale = rect.width / this.imageWidth;
     const visualSize = this.brushSize * displayScale;
@@ -226,7 +235,9 @@ class BackgroundRemover {
       onProgress('Đang tạo mặt nạ trong suốt...');
       await new Promise((resolve, reject) => {
         const resultImg = new Image();
+        const resultUrl = URL.createObjectURL(outputBlob);
         resultImg.onload = () => {
+          URL.revokeObjectURL(resultUrl);
           try {
             const tempCanvas = document.createElement('canvas');
             tempCanvas.width = this.imageWidth;
@@ -255,14 +266,16 @@ class BackgroundRemover {
             reject(e);
           }
         };
-        resultImg.onerror = (e) => reject(new Error('Không thể nạp kết quả AI'));
-        resultImg.src = URL.createObjectURL(outputBlob);
+        resultImg.onerror = () => {
+          URL.revokeObjectURL(resultUrl);
+          reject(new Error('Không thể nạp kết quả AI'));
+        };
+        resultImg.src = resultUrl;
       });
     } catch (err) {
-      console.warn('AI segmentation error, falling back to smart color wand:', err);
-      // Auto-key the top-left corner background
-      this.magicWand(4, 4);
-      onProgress('Đã xóa màu nền thông minh (Fallback)');
+      console.error('AI background removal failed:', err);
+      onProgress('Tách nền AI thất bại — vui lòng thử lại hoặc dùng công cụ Đũa thần thủ công.');
+      throw err;
     }
   }
 

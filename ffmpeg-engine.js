@@ -7,6 +7,7 @@ class GifEngine {
     this.ffmpeg = null;
     this.isLoaded = false;
     this.engineType = 'unknown'; // 'ffmpeg' or 'gifshot'
+    this.lastExportInfo = null;
   }
 
   /**
@@ -58,23 +59,68 @@ class GifEngine {
       fps = 10,
       speed = 1.0,
       ratio = '16:9',
-      quality = 'high'
+      quality = 'high',
+      sourceWidth = 0,
+      sourceHeight = 0
     } = options;
 
     const duration = Math.max(0.5, endTime - startTime);
 
     if (this.engineType === 'ffmpeg') {
-      return this._convertWithFFmpeg(videoBlob, { startTime, endTime, duration, fps, speed, ratio, quality }, onProgress);
+      return this._convertWithFFmpeg(
+        videoBlob,
+        { startTime, endTime, duration, fps, speed, ratio, quality, sourceWidth, sourceHeight },
+        onProgress
+      );
     } else {
-      return this._convertWithGifshot(videoBlob, { startTime, endTime, duration, fps, speed, ratio, quality }, onProgress);
+      return this._convertWithGifshot(
+        videoBlob,
+        { startTime, endTime, duration, fps, speed, ratio, quality, sourceWidth, sourceHeight },
+        onProgress
+      );
     }
+  }
+
+  /**
+   * Compute expected output dimensions matching the FFmpeg crop/scale filter.
+   */
+  _computeOutputDimensions(ratio, sourceWidth, sourceHeight, maxSide = 640) {
+    const hasSource = sourceWidth > 0 && sourceHeight > 0;
+    const makeEven = (n) => Math.max(2, Math.round(n / 2) * 2);
+
+    const ratioMap = {
+      '16:9': { target: 16 / 9, maxW: Math.min(maxSide, 640), fallback: [640, 360] },
+      '1:1': { target: 1, maxW: Math.min(maxSide, 480), fallback: [480, 480] },
+      '9:16': { target: 9 / 16, maxW: Math.min(maxSide, 360), fallback: [360, 640] },
+      '4:3': { target: 4 / 3, maxW: Math.min(maxSide, 640), fallback: [640, 480] }
+    };
+
+    if (ratio !== 'original' && ratioMap[ratio]) {
+      const cfg = ratioMap[ratio];
+      if (!hasSource) return { width: cfg.fallback[0], height: cfg.fallback[1] };
+
+      const cropW = Math.min(sourceWidth, sourceHeight * cfg.target);
+      const cropH = Math.min(sourceHeight, sourceWidth / cfg.target);
+      const outW = Math.min(cfg.maxW, cropW);
+      const outH = (outW / cropW) * cropH;
+      return { width: Math.round(outW), height: makeEven(outH) };
+    }
+
+    if (!hasSource) return { width: 480, height: 270 };
+
+    const longest = Math.max(sourceWidth, sourceHeight);
+    const scale = longest > maxSide ? maxSide / longest : 1;
+    return {
+      width: Math.max(2, Math.round(sourceWidth * scale)),
+      height: makeEven(sourceHeight * scale)
+    };
   }
 
   /**
    * High-quality FFmpeg.wasm pipeline with 2-pass PaletteGen.
    */
   async _convertWithFFmpeg(videoBlob, opts, onProgress) {
-    const { startTime, endTime, fps, speed, ratio, quality } = opts;
+    const { startTime, duration, fps, speed, ratio, quality, sourceWidth, sourceHeight } = opts;
     const { fetchFile } = FFmpeg;
 
     onProgress({ percent: 15, stage: 'Đang chuẩn bị file video...' });
@@ -139,29 +185,41 @@ class GifEngine {
       }
     });
 
-    // Run FFmpeg command
-    await this.ffmpeg.run(
-      '-ss', `${startTime}`,
-      '-to', `${endTime}`,
-      '-i', inputName,
-      '-filter_complex', filterComplex,
-      '-f', 'gif',
-      outputName
-    );
-
-    onProgress({ percent: 98, stage: 'Đang hoàn tất đóng gói file GIF...' });
-
-    // Read result
-    const gifData = this.ffmpeg.FS('readFile', outputName);
-    const gifBlob = new Blob([gifData.buffer], { type: 'image/gif' });
-
-    // Cleanup MEMFS
+    let gifBlob;
     try {
-      this.ffmpeg.FS('unlink', inputName);
-      this.ffmpeg.FS('unlink', outputName);
-    } catch (e) {
-      // Ignore cleanup error
+      // Use -t (duration) because -ss precedes -i
+      await this.ffmpeg.run(
+        '-ss', `${startTime}`,
+        '-t', `${duration}`,
+        '-i', inputName,
+        '-filter_complex', filterComplex,
+        '-f', 'gif',
+        outputName
+      );
+
+      onProgress({ percent: 98, stage: 'Đang hoàn tất đóng gói file GIF...' });
+
+      // Read result
+      const gifData = this.ffmpeg.FS('readFile', outputName);
+      gifBlob = new Blob([gifData.buffer], { type: 'image/gif' });
+    } finally {
+      this.ffmpeg.setProgress(() => {});
+      // Cleanup MEMFS
+      try {
+        this.ffmpeg.FS('unlink', inputName);
+        this.ffmpeg.FS('unlink', outputName);
+      } catch (e) {
+        // Ignore cleanup error
+      }
     }
+
+    const outDims = this._computeOutputDimensions(ratio, sourceWidth, sourceHeight, 640);
+    this.lastExportInfo = {
+      width: outDims.width,
+      height: outDims.height,
+      engine: 'ffmpeg',
+      duration: duration / speed
+    };
 
     onProgress({ percent: 100, stage: 'Hoàn thành!' });
     return gifBlob;
@@ -171,12 +229,12 @@ class GifEngine {
    * Fallback using gifshot (Canvas Web Worker).
    */
   async _convertWithGifshot(videoBlob, opts, onProgress) {
-    const { startTime, duration, fps, speed, ratio } = opts;
+    const { startTime, duration, fps, speed, ratio, sourceWidth, sourceHeight } = opts;
     const videoUrl = URL.createObjectURL(videoBlob);
 
     onProgress({ percent: 20, stage: 'Đang phân tích video qua Canvas Worker...' });
 
-    // Calculate dimensions based on ratio
+    // Calculate dimensions based on ratio (preserve aspect ratio for 'original')
     let gifWidth = 480;
     let gifHeight = 270; // 16:9 default
     if (ratio === '1:1') {
@@ -188,25 +246,35 @@ class GifEngine {
     } else if (ratio === '4:3') {
       gifWidth = 480;
       gifHeight = 360;
+    } else if (ratio === 'original' && sourceWidth > 0 && sourceHeight > 0) {
+      const longest = Math.max(sourceWidth, sourceHeight);
+      const scale = longest > 480 ? 480 / longest : 1;
+      gifWidth = Math.max(2, Math.round(sourceWidth * scale));
+      gifHeight = Math.max(2, Math.round(sourceHeight * scale));
     }
 
-    const numFrames = Math.max(5, Math.round(duration * fps));
-    const effectiveInterval = (1 / (fps * speed));
+    const safeFps = Math.max(1, fps);
+    const interval = 1 / safeFps;
+    // gifshot frameDuration is in tenths of a second (10 = 1s)
+    const frameDuration = Math.max(1, Math.round(10 / Math.max(1, Math.min(10, safeFps * speed))));
+    // Cap numFrames so capture does not overshoot endTime
+    const numFrames = Math.max(2, Math.min(120, Math.floor(duration * safeFps)));
 
     return new Promise((resolve, reject) => {
       if (typeof gifshot === 'undefined') {
+        URL.revokeObjectURL(videoUrl);
         reject(new Error('Thư viện tạo GIF chưa được tải. Vui lòng kiểm tra kết nối mạng.'));
         return;
       }
 
       gifshot.createGIF({
         video: [videoUrl],
-        videoDuration: duration,
         offset: startTime,
+        interval: interval,
         gifWidth: gifWidth,
         gifHeight: gifHeight,
         numFrames: numFrames,
-        frameDuration: Math.max(1, Math.round(effectiveInterval * 10)),
+        frameDuration: frameDuration,
         progressCallback: (captureProgress) => {
           const percent = Math.min(96, Math.round(20 + captureProgress * 75));
           onProgress({
@@ -217,6 +285,12 @@ class GifEngine {
       }, (obj) => {
         URL.revokeObjectURL(videoUrl);
         if (!obj.error) {
+          this.lastExportInfo = {
+            width: gifWidth,
+            height: gifHeight,
+            engine: 'gifshot',
+            duration: duration / speed
+          };
           onProgress({ percent: 100, stage: 'Hoàn thành!' });
           // Convert base64 to Blob
           const base64Data = obj.image.split(',')[1];

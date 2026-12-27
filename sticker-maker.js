@@ -7,7 +7,7 @@
  * - Sticker Outline (white border with drop shadow)
  * - Animation Presets: Static, Wiggle (lắc lư), Bounce (nhún nhảy), Pulse (đập tim), Wobble (lượn sóng)
  * - Caption / Meme Text overlay
- * - Direct export to transparent GIF sticker
+ * - Export to Sticker GIF via gifshot (flattens alpha onto an opaque background) or transparent PNG
  */
 
 class StickerMaker {
@@ -30,19 +30,31 @@ class StickerMaker {
     this.currentFrame = 0;
     this.previewTimer = null;
     this.isPlaying = true;
+    this.lastExportInfo = null;
   }
 
   async loadImage(fileOrBlob) {
     return new Promise((resolve, reject) => {
       const img = new Image();
+      const objectUrl = typeof fileOrBlob === 'string' ? null : URL.createObjectURL(fileOrBlob);
+      const cleanupUrl = () => {
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+      };
+
       img.onload = () => {
+        cleanupUrl();
         this.sourceImage = img;
         this.sourceBlob = fileOrBlob;
+        this.currentFrame = 0;
+        this.drawFrame(0);
         this.startPreview();
         resolve(img);
       };
-      img.onerror = reject;
-      img.src = typeof fileOrBlob === 'string' ? fileOrBlob : URL.createObjectURL(fileOrBlob);
+      img.onerror = (err) => {
+        cleanupUrl();
+        reject(err);
+      };
+      img.src = objectUrl || fileOrBlob;
     });
   }
 
@@ -255,7 +267,9 @@ class StickerMaker {
       }
 
       const frameDurationSec = 1 / this.animationSpeed;
+      const duration = this.animationEffect === 'none' ? 0 : Number((numFrames * frameDurationSec).toFixed(2));
 
+      // Note: gifshot flattens alpha transparency onto an opaque background
       gifshot.createGIF({
         images: frameImages,
         gifWidth: 512,
@@ -268,6 +282,11 @@ class StickerMaker {
         }
       }, (obj) => {
         if (!obj.error) {
+          this.lastExportInfo = {
+            numFrames,
+            fps: this.animationSpeed,
+            duration
+          };
           onProgress({ percent: 100, stage: 'Hoàn thành!' });
           const base64Data = obj.image.split(',')[1];
           const byteCharacters = atob(base64Data);

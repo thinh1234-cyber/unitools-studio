@@ -69,6 +69,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // State
   let currentVideoFile = null;
   let currentVideoBlob = null;
+  let currentVideoUrl = null;
+  let currentResultGifUrl = null;
   let videoDuration = 8.0; // Default sample duration
   let startTime = 0.0;
   let endTime = 6.0;
@@ -81,10 +83,13 @@ document.addEventListener('DOMContentLoaded', () => {
     engineBadge.textContent = statusMsg;
     if (engine.engineType === 'ffmpeg') {
       engineBadge.className = 'badge badge-ready';
-      engineBadge.textContent = 'FFmpeg.wasm Ready';
-    } else {
+      engineBadge.textContent = 'FFmpeg.wasm sẵn sàng';
+    } else if (engine.engineType === 'gifshot') {
       engineBadge.className = 'badge badge-info';
-      engineBadge.textContent = 'Canvas Mode Ready';
+      engineBadge.textContent = 'Canvas Mode (github.io)';
+      // Update quality dropdown labels so users are not misled about 2-Pass PaletteGen
+      const highOpt = qualitySelect && qualitySelect.querySelector('option[value="high"]');
+      if (highOpt) highOpt.textContent = 'Cao (Canvas Mode)';
     }
   });
 
@@ -92,10 +97,17 @@ document.addEventListener('DOMContentLoaded', () => {
   // Formatting Helpers
   // =========================================================================
   function formatTime(seconds) {
-    if (isNaN(seconds) || seconds < 0) return '0:00';
+    if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
     const mins = Math.floor(seconds / 60);
     const secs = Math.floor(seconds % 60);
     return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+  }
+
+  function revokeResultGifUrl() {
+    if (currentResultGifUrl) {
+      URL.revokeObjectURL(currentResultGifUrl);
+      currentResultGifUrl = null;
+    }
   }
 
   function formatBytes(bytes) {
@@ -115,8 +127,11 @@ document.addEventListener('DOMContentLoaded', () => {
     fileNameDisplay.title = name;
     fileSizeDisplay.textContent = sizeText;
 
-    const videoUrl = URL.createObjectURL(blob);
-    videoPlayer.src = videoUrl;
+    if (currentVideoUrl) {
+      URL.revokeObjectURL(currentVideoUrl);
+    }
+    currentVideoUrl = URL.createObjectURL(blob);
+    videoPlayer.src = currentVideoUrl;
     videoPlayer.load();
 
     uploadSection.classList.add('hidden');
@@ -124,7 +139,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   videoPlayer.addEventListener('loadedmetadata', () => {
-    videoDuration = videoPlayer.duration || 8.0;
+    const d = videoPlayer.duration;
+    videoDuration = Number.isFinite(d) && d > 0 ? d : 8.0;
     startTime = 0.0;
     // Default select up to 6 seconds or video duration
     endTime = Math.min(videoDuration, 6.0);
@@ -192,6 +208,7 @@ document.addEventListener('DOMContentLoaded', () => {
     handleStart.classList.add('dragging');
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
   });
 
   handleEnd.addEventListener('pointerdown', (e) => {
@@ -200,6 +217,7 @@ document.addEventListener('DOMContentLoaded', () => {
     handleEnd.classList.add('dragging');
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
   });
 
   function onPointerMove(e) {
@@ -215,6 +233,7 @@ document.addEventListener('DOMContentLoaded', () => {
       isDraggingHandle = null;
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
     }
   }
 
@@ -277,8 +296,8 @@ document.addEventListener('DOMContentLoaded', () => {
   videoPlayer.addEventListener('timeupdate', () => {
     updateTimeDisplay();
 
-    // Auto-loop within selected trim boundaries
-    if (videoPlayer.currentTime >= endTime) {
+    // Auto-loop within selected trim boundaries (skip while scrubbing or paused)
+    if (isDraggingHandle === null && !videoPlayer.paused && videoPlayer.currentTime >= endTime) {
       videoPlayer.currentTime = startTime;
     }
 
@@ -339,41 +358,75 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // Generate Demo Video using Canvas
-  btnLoadDemo.addEventListener('click', () => {
-    generateDemoVideoBlob().then(blob => {
-      loadVideoSource(blob, 'SaveTik.io_7619713249751190802_hd.mp4', '13.1MB');
-    });
+  btnLoadDemo.addEventListener('click', async () => {
+    const prevText = btnLoadDemo.textContent;
+    btnLoadDemo.disabled = true;
+    btnLoadDemo.textContent = 'Đang tạo video mẫu...';
+    try {
+      const blob = await generateDemoVideoBlob();
+      loadVideoSource(blob, 'demo-unitools.webm', formatBytes(blob.size));
+    } catch (err) {
+      console.error('Lỗi tạo video mẫu:', err);
+      alert(`Trình duyệt không hỗ trợ tạo video mẫu tự động: ${err.message || err}. Vui lòng tải lên file video từ máy tính.`);
+    } finally {
+      btnLoadDemo.disabled = false;
+      btnLoadDemo.textContent = prevText;
+    }
   });
 
   /**
-   * Generates a 8-second realistic animated test video in memory.
+   * Generates an 8-second animated test video in memory.
    */
   async function generateDemoVideoBlob() {
+    if (typeof MediaRecorder === 'undefined') {
+      throw new Error('MediaRecorder API không khả dụng.');
+    }
+
     const canvas = document.createElement('canvas');
     canvas.width = 640;
     canvas.height = 360;
     const ctx = canvas.getContext('2d');
     const stream = canvas.captureStream(30);
 
-    const mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+    let recorderOptions;
+    if (typeof MediaRecorder.isTypeSupported === 'function') {
+      if (MediaRecorder.isTypeSupported('video/webm;codecs=vp8')) {
+        recorderOptions = { mimeType: 'video/webm;codecs=vp8' };
+      } else if (MediaRecorder.isTypeSupported('video/webm')) {
+        recorderOptions = { mimeType: 'video/webm' };
+      }
+    }
+
+    let mediaRecorder;
+    try {
+      mediaRecorder = recorderOptions ? new MediaRecorder(stream, recorderOptions) : new MediaRecorder(stream);
+    } catch (err) {
+      throw new Error('Không thể khởi tạo bộ ghi video WebM.');
+    }
+
     const chunks = [];
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) chunks.push(e.data);
+    };
 
-    mediaRecorder.ondataavailable = (e) => chunks.push(e.data);
+    const durationMs = 8000;
 
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
+      mediaRecorder.onerror = (e) => reject(e.error || new Error('Lỗi khi ghi video mẫu.'));
       mediaRecorder.onstop = () => {
-        const webmBlob = new Blob(chunks, { type: 'video/webm' });
+        const mimeType = mediaRecorder.mimeType || 'video/webm';
+        const webmBlob = new Blob(chunks, { type: mimeType });
         resolve(webmBlob);
       };
 
       mediaRecorder.start();
       const startTimeStamp = performance.now();
-      const totalFrames = 8 * 30; // 8 seconds at 30 fps
       let frame = 0;
 
-      function drawFrame() {
-        const progress = frame / totalFrames;
-        const timeSec = (frame / 30).toFixed(1);
+      function drawFrame(now) {
+        const elapsedMs = Math.min(durationMs, Math.max(0, (now || performance.now()) - startTimeStamp));
+        const progress = elapsedMs / durationMs;
+        const timeSec = (elapsedMs / 1000).toFixed(1);
 
         // Draw animated gradient sky and sunset lake scene
         const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
@@ -400,10 +453,11 @@ document.addEventListener('DOMContentLoaded', () => {
           ctx.lineWidth = 2;
           ctx.beginPath();
           const waveY = 240 + i * 20;
+          const phase = progress * Math.PI * 8 + i;
           ctx.moveTo(0, waveY);
           ctx.bezierCurveTo(
-            160, waveY + Math.sin(frame * 0.1 + i) * 6,
-            480, waveY - Math.sin(frame * 0.1 + i) * 6,
+            160, waveY + Math.sin(phase) * 6,
+            480, waveY - Math.sin(phase) * 6,
             canvas.width, waveY
           );
           ctx.stroke();
@@ -412,21 +466,21 @@ document.addEventListener('DOMContentLoaded', () => {
         // Overlay Title and Timer
         ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 22px Inter, sans-serif';
-        ctx.fillText('TheBestPDF - Demo Video Sample', 30, 50);
+        ctx.fillText('UniTools Studio - Demo Video Sample', 30, 50);
 
         ctx.font = '16px Inter, sans-serif';
         ctx.fillText(`Timestamp: ${timeSec}s / 8.0s`, 30, 80);
-        ctx.fillText(`FPS: 30 | Frame: ${frame}/${totalFrames}`, 30, 105);
+        ctx.fillText(`Frame: ${frame}`, 30, 105);
 
         frame++;
-        if (frame < totalFrames) {
+        if (elapsedMs < durationMs) {
           requestAnimationFrame(drawFrame);
-        } else {
+        } else if (mediaRecorder.state !== 'inactive') {
           mediaRecorder.stop();
         }
       }
 
-      drawFrame();
+      requestAnimationFrame(drawFrame);
     });
   }
 
@@ -473,7 +527,9 @@ document.addEventListener('DOMContentLoaded', () => {
           fps,
           speed,
           ratio,
-          quality
+          quality,
+          sourceWidth: videoPlayer.videoWidth,
+          sourceHeight: videoPlayer.videoHeight
         },
         ({ percent, stage }) => {
           progressBar.style.width = `${percent}%`;
@@ -486,15 +542,19 @@ document.addEventListener('DOMContentLoaded', () => {
       processingModal.classList.add('hidden');
 
       // Populate Result Modal
-      const gifUrl = URL.createObjectURL(gifBlob);
-      resultGifImg.src = gifUrl;
+      revokeResultGifUrl();
+      currentResultGifUrl = URL.createObjectURL(gifBlob);
+      resultGifImg.src = currentResultGifUrl;
 
       resSize.textContent = formatBytes(gifBlob.size);
       resDuration.textContent = `${(endTime - startTime).toFixed(1)}s (${speed}x)`;
-      resDimensions.textContent = ratioSelect.options[ratioSelect.selectedIndex].text.split(' ')[0];
+      const exportInfo = engine.lastExportInfo;
+      resDimensions.textContent = exportInfo && exportInfo.width && exportInfo.height
+        ? `${exportInfo.width}×${exportInfo.height}px`
+        : ratioSelect.options[ratioSelect.selectedIndex].text;
 
       const baseName = (fileNameDisplay.textContent || 'animation').replace(/\.[^/.]+$/, '');
-      btnDownloadGif.href = gifUrl;
+      btnDownloadGif.href = currentResultGifUrl;
       btnDownloadGif.download = `${baseName}.gif`;
 
       resultModal.classList.remove('hidden');
@@ -506,13 +566,15 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // Modal Closures
-  btnCloseResult.addEventListener('click', () => {
+  function closeResultModal() {
     resultModal.classList.add('hidden');
-  });
+    resultGifImg.removeAttribute('src');
+    btnDownloadGif.removeAttribute('href');
+    revokeResultGifUrl();
+  }
 
-  btnContinueEdit.addEventListener('click', () => {
-    resultModal.classList.add('hidden');
-  });
+  btnCloseResult.addEventListener('click', closeResultModal);
+  btnContinueEdit.addEventListener('click', closeResultModal);
 
   // Shutdown Server Handler (only relevant when served locally by server.py)
   const btnShutdownServer = document.getElementById('btnShutdownServer');
@@ -937,12 +999,18 @@ document.addEventListener('DOMContentLoaded', () => {
         processingModal.classList.add('hidden');
 
         // Populate Result Modal
-        const gifUrl = URL.createObjectURL(gifBlob);
-        resultGifImg.src = gifUrl;
+        revokeResultGifUrl();
+        currentResultGifUrl = URL.createObjectURL(gifBlob);
+        resultGifImg.src = currentResultGifUrl;
         resSize.textContent = formatBytes(gifBlob.size);
-        resDuration.textContent = `${(stickerMaker.totalFrames / stickerMaker.animationSpeed).toFixed(1)}s (Loop)`;
-        resDimensions.textContent = '512x512 (Sticker)';
-        btnDownloadGif.href = gifUrl;
+        const stickerDuration = stickerMaker.lastExportInfo?.duration;
+        resDuration.textContent = stickerDuration === 0
+          ? 'Ảnh tĩnh (1 frame)'
+          : Number.isFinite(stickerDuration)
+            ? `${stickerDuration.toFixed(1)}s (Loop)`
+            : `${(stickerMaker.totalFrames / stickerMaker.animationSpeed).toFixed(1)}s (Loop)`;
+        resDimensions.textContent = '512×512px (Sticker)';
+        btnDownloadGif.href = currentResultGifUrl;
         btnDownloadGif.download = `sticker_${stickerMaker.animationEffect}.gif`;
         resultModal.classList.remove('hidden');
       } catch (err) {
@@ -968,7 +1036,4 @@ document.addEventListener('DOMContentLoaded', () => {
       URL.revokeObjectURL(url);
     });
   }
-
-  // Load default demo on start so the UI immediately matches the user's screenshot!
-  btnLoadDemo.click();
 });
