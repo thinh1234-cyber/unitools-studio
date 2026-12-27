@@ -575,6 +575,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   btnCloseResult.addEventListener('click', closeResultModal);
   btnContinueEdit.addEventListener('click', closeResultModal);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !resultModal.classList.contains('hidden')) {
+      closeResultModal();
+    }
+  });
 
   // Shutdown Server Handler (only relevant when served locally by server.py)
   const btnShutdownServer = document.getElementById('btnShutdownServer');
@@ -624,7 +629,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // Update active tab button
     if (mainNavTabs) {
       mainNavTabs.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.tab === targetTabId);
+        const isActive = btn.dataset.tab === targetTabId;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
       });
     }
 
@@ -807,7 +814,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       btnAutoRemoveAI.disabled = true;
       const oldHtml = btnAutoRemoveAI.innerHTML;
-      btnAutoRemoveAI.innerHTML = '<span>⏳ Đang chạy AI...</span>';
+      btnAutoRemoveAI.innerHTML = '<span>Đang xử lý AI...</span>';
 
       try {
         await bgRemover.autoRemoveAI((msg) => {
@@ -955,7 +962,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnToggleStickerPlay) {
     btnToggleStickerPlay.addEventListener('click', () => {
       stickerMaker.isPlaying = !stickerMaker.isPlaying;
-      btnToggleStickerPlay.innerHTML = stickerMaker.isPlaying ? '<span>⏸ Tạm dừng</span>' : '<span>▶ Phát</span>';
+      btnToggleStickerPlay.innerHTML = stickerMaker.isPlaying ? '<span>Tạm dừng</span>' : '<span>Phát thử</span>';
     });
   }
 
