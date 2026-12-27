@@ -8,33 +8,66 @@ class GifEngine {
     this.isLoaded = false;
     this.engineType = 'unknown'; // 'ffmpeg' or 'gifshot'
     this.lastExportInfo = null;
+    this._blobUrls = [];
   }
 
   /**
    * Initialize the conversion engine.
-   * Tests for SharedArrayBuffer support. If available, uses FFmpeg.wasm.
-   * If not available, gracefully falls back to gifshot (Canvas Web Worker).
+   * Uses FFmpeg.wasm v0.12 single-thread core (no SharedArrayBuffer required).
+   * If unavailable or loading fails, gracefully falls back to gifshot (Canvas Web Worker).
    */
   async init(onStatusChange = () => {}) {
-    // Check SharedArrayBuffer availability
-    const hasSharedArrayBuffer = typeof window !== 'undefined' && typeof window.SharedArrayBuffer !== 'undefined';
-    const hasFFmpegGlobal = typeof FFmpeg !== 'undefined' && typeof FFmpeg.createFFmpeg === 'function';
+    const hasFFmpegV12 =
+      typeof window !== 'undefined' &&
+      window.FFmpegWASM &&
+      typeof window.FFmpegWASM.FFmpeg === 'function' &&
+      window.FFmpegUtil &&
+      typeof window.FFmpegUtil.toBlobURL === 'function' &&
+      typeof window.FFmpegUtil.fetchFile === 'function';
 
-    if (hasSharedArrayBuffer && hasFFmpegGlobal) {
+    if (hasFFmpegV12) {
+      const createdBlobUrls = [];
       try {
-        onStatusChange('Loading FFmpeg WebAssembly core...', 10);
-        this.ffmpeg = FFmpeg.createFFmpeg({
-          log: false,
-          corePath: 'https://unpkg.com/@ffmpeg/core@0.11.0/dist/ffmpeg-core.js'
+        const { toBlobURL } = window.FFmpegUtil;
+        const coreBase = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd';
+        const workerSrc = 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/umd/814.ffmpeg.js';
+
+        onStatusChange('Đang tải FFmpeg WebAssembly v0.12...', 10);
+        this.ffmpeg = new window.FFmpegWASM.FFmpeg();
+
+        const trackBlobUrl = async (url, mimeType) => {
+          const blobUrl = await toBlobURL(url, mimeType);
+          createdBlobUrls.push(blobUrl);
+          return blobUrl;
+        };
+
+        const [classWorkerURL, coreURL, wasmURL] = await Promise.all([
+          trackBlobUrl(workerSrc, 'text/javascript'),
+          trackBlobUrl(`${coreBase}/ffmpeg-core.js`, 'text/javascript'),
+          trackBlobUrl(`${coreBase}/ffmpeg-core.wasm`, 'application/wasm')
+        ]);
+
+        await this.ffmpeg.load({
+          classWorkerURL,
+          coreURL,
+          wasmURL
         });
 
-        await this.ffmpeg.load();
+        this._blobUrls = createdBlobUrls;
         this.isLoaded = true;
         this.engineType = 'ffmpeg';
-        onStatusChange('FFmpeg.wasm Ready (Hardware Accelerated)', 100);
+        onStatusChange('FFmpeg.wasm v0.12 Ready (Single-Thread)', 100);
         return { success: true, engine: 'ffmpeg' };
       } catch (err) {
-        console.warn('FFmpeg load failed, falling back to Canvas engine:', err);
+        createdBlobUrls.forEach((url) => {
+          try {
+            URL.revokeObjectURL(url);
+          } catch (revokeErr) {
+            // Ignore revoke error
+          }
+        });
+        this.ffmpeg = null;
+        console.warn('FFmpeg v0.12 load failed, falling back to Canvas engine:', err);
       }
     }
 
@@ -121,7 +154,7 @@ class GifEngine {
    */
   async _convertWithFFmpeg(videoBlob, opts, onProgress) {
     const { startTime, duration, fps, speed, ratio, quality, sourceWidth, sourceHeight } = opts;
-    const { fetchFile } = FFmpeg;
+    const { fetchFile } = window.FFmpegUtil;
 
     onProgress({ percent: 15, stage: 'Đang chuẩn bị file video...' });
 
@@ -129,7 +162,7 @@ class GifEngine {
     const outputName = 'output.gif';
 
     // Write input video to virtual MEMFS
-    this.ffmpeg.FS('writeFile', inputName, await fetchFile(videoBlob));
+    await this.ffmpeg.writeFile(inputName, await fetchFile(videoBlob));
 
     // Construct Speed filter
     // speed 2x -> setpts=0.5*PTS; speed 0.5x -> setpts=2.0*PTS
@@ -177,37 +210,42 @@ class GifEngine {
 
     onProgress({ percent: 35, stage: 'Đang phân tích bảng màu & render GIF...' });
 
-    // Track ffmpeg progress
-    this.ffmpeg.setProgress(({ ratio: r }) => {
-      if (typeof r === 'number' && !isNaN(r)) {
-        const percent = Math.min(95, Math.max(35, Math.round(35 + r * 60)));
+    // Track ffmpeg v0.12 progress
+    const progressHandler = ({ progress }) => {
+      if (typeof progress === 'number' && !isNaN(progress)) {
+        const percent = Math.min(95, Math.max(35, Math.round(35 + progress * 60)));
         onProgress({ percent, stage: `Đang mã hóa khung hình (${percent}%)...` });
       }
-    });
+    };
+    this.ffmpeg.on('progress', progressHandler);
 
     let gifBlob;
     try {
       // Use -t (duration) because -ss precedes -i
-      await this.ffmpeg.run(
+      await this.ffmpeg.exec([
         '-ss', `${startTime}`,
         '-t', `${duration}`,
         '-i', inputName,
         '-filter_complex', filterComplex,
         '-f', 'gif',
         outputName
-      );
+      ]);
 
       onProgress({ percent: 98, stage: 'Đang hoàn tất đóng gói file GIF...' });
 
-      // Read result
-      const gifData = this.ffmpeg.FS('readFile', outputName);
-      gifBlob = new Blob([gifData.buffer], { type: 'image/gif' });
+      // Read result (use Uint8Array directly to avoid buffer offset/length issues)
+      const gifData = await this.ffmpeg.readFile(outputName);
+      gifBlob = new Blob([gifData], { type: 'image/gif' });
     } finally {
-      this.ffmpeg.setProgress(() => {});
+      this.ffmpeg.off('progress', progressHandler);
       // Cleanup MEMFS
       try {
-        this.ffmpeg.FS('unlink', inputName);
-        this.ffmpeg.FS('unlink', outputName);
+        await this.ffmpeg.deleteFile(inputName);
+      } catch (e) {
+        // Ignore cleanup error
+      }
+      try {
+        await this.ffmpeg.deleteFile(outputName);
       } catch (e) {
         // Ignore cleanup error
       }

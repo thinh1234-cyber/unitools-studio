@@ -42,6 +42,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const tickStart = document.getElementById('tickStart');
   const tickMid = document.getElementById('tickMid');
   const tickEnd = document.getElementById('tickEnd');
+  const trimDurationReadout = document.getElementById('trimDurationReadout');
+  const toastContainer = document.getElementById('toastContainer');
 
   // DOM Elements - Settings
   const ratioSelect = document.getElementById('ratioSelect');
@@ -84,6 +86,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (engine.engineType === 'ffmpeg') {
       engineBadge.className = 'badge badge-ready';
       engineBadge.textContent = 'FFmpeg.wasm sẵn sàng';
+      const highOpt = qualitySelect && qualitySelect.querySelector('option[value="high"]');
+      if (highOpt) highOpt.textContent = 'Cao (2-Pass PaletteGen)';
     } else if (engine.engineType === 'gifshot') {
       engineBadge.className = 'badge badge-info';
       engineBadge.textContent = 'Canvas Mode (github.io)';
@@ -116,6 +120,123 @@ document.addEventListener('DOMContentLoaded', () => {
     const sizes = ['B', 'KB', 'MB', 'GB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + sizes[i];
+  }
+
+  // =========================================================================
+  // Toast Notifications & Non-Blocking Confirm Modal
+  // =========================================================================
+  const TOAST_TYPES = new Set(['info', 'success', 'error', 'warning']);
+
+  function showToast(message, type = 'info', durationMs = 4000) {
+    if (!toastContainer) return;
+
+    const safeType = TOAST_TYPES.has(type) ? type : 'info';
+    const toast = document.createElement('div');
+    toast.className = `toast toast-${safeType}`;
+    toast.setAttribute('role', safeType === 'error' ? 'alert' : 'status');
+
+    const textEl = document.createElement('span');
+    textEl.className = 'toast-message';
+    textEl.textContent = String(message ?? '');
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'toast-close';
+    closeBtn.setAttribute('aria-label', 'Đóng thông báo');
+    closeBtn.textContent = '×';
+
+    let dismissTimer = null;
+    let removed = false;
+
+    const dismiss = () => {
+      if (removed) return;
+      removed = true;
+      if (dismissTimer) {
+        clearTimeout(dismissTimer);
+        dismissTimer = null;
+      }
+      toast.classList.add('toast-leaving');
+      const removeNode = () => {
+        if (toast.parentNode) toast.parentNode.removeChild(toast);
+      };
+      toast.addEventListener('transitionend', removeNode, { once: true });
+      setTimeout(removeNode, 260);
+    };
+
+    closeBtn.addEventListener('click', dismiss);
+    toast.appendChild(textEl);
+    toast.appendChild(closeBtn);
+    toastContainer.appendChild(toast);
+
+    // Trigger compositor enter transition on next frame
+    requestAnimationFrame(() => {
+      toast.classList.add('toast-visible');
+    });
+
+    if (durationMs > 0) {
+      dismissTimer = setTimeout(dismiss, durationMs);
+    }
+  }
+
+  function showConfirm(message, confirmLabel = 'Xác nhận') {
+    return new Promise((resolve) => {
+      const overlay = document.createElement('div');
+      overlay.className = 'modal-overlay confirm-modal-overlay';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+
+      const card = document.createElement('div');
+      card.className = 'modal-card confirm-modal-card';
+
+      const msgEl = document.createElement('p');
+      msgEl.className = 'confirm-modal-message';
+      msgEl.textContent = String(message ?? '');
+
+      const actions = document.createElement('div');
+      actions.className = 'confirm-modal-actions';
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn btn-secondary btn-sm';
+      cancelBtn.textContent = 'Hủy';
+
+      const okBtn = document.createElement('button');
+      okBtn.type = 'button';
+      okBtn.className = 'btn btn-danger btn-sm';
+      okBtn.textContent = confirmLabel;
+
+      let settled = false;
+      const cleanup = (result) => {
+        if (settled) return;
+        settled = true;
+        document.removeEventListener('keydown', onKeyDown);
+        if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+        resolve(result);
+      };
+
+      const onKeyDown = (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          cleanup(false);
+        }
+      };
+
+      cancelBtn.addEventListener('click', () => cleanup(false));
+      okBtn.addEventListener('click', () => cleanup(true));
+      overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) cleanup(false);
+      });
+      document.addEventListener('keydown', onKeyDown);
+
+      actions.appendChild(cancelBtn);
+      actions.appendChild(okBtn);
+      card.appendChild(msgEl);
+      card.appendChild(actions);
+      overlay.appendChild(card);
+      document.body.appendChild(overlay);
+
+      okBtn.focus();
+    });
   }
 
   // =========================================================================
@@ -158,6 +279,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // =========================================================================
   // Dual-Handle Timeline Trimmer Logic
   // =========================================================================
+  const MIN_DURATION = 0.5; // Min 0.5s segment
+
   function updateTimelineUI() {
     if (!videoDuration) return;
 
@@ -167,6 +290,12 @@ document.addEventListener('DOMContentLoaded', () => {
     // Position handles
     handleStart.style.left = `${startPercent}%`;
     handleEnd.style.left = `${endPercent}%`;
+
+    // Sync ARIA values for screen readers
+    handleStart.setAttribute('aria-valuenow', startPercent.toFixed(1));
+    handleStart.setAttribute('aria-valuetext', formatTime(startTime));
+    handleEnd.setAttribute('aria-valuenow', endPercent.toFixed(1));
+    handleEnd.setAttribute('aria-valuetext', formatTime(endTime));
 
     // Position Highlight
     timelineHighlight.style.left = `${startPercent}%`;
@@ -178,6 +307,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     badgeEnd.style.left = `${endPercent}%`;
     badgeEnd.textContent = formatTime(endTime);
+
+    // Live readout
+    if (trimDurationReadout) {
+      trimDurationReadout.textContent = `Đoạn đã chọn: ${formatTime(startTime)} → ${formatTime(endTime)} (${(endTime - startTime).toFixed(1)}s)`;
+    }
   }
 
   function handleTimelineDrag(clientX) {
@@ -187,19 +321,60 @@ document.addEventListener('DOMContentLoaded', () => {
     const offsetX = Math.max(0, Math.min(rect.width, clientX - rect.left));
     const targetTime = (offsetX / rect.width) * videoDuration;
 
-    const minGap = 0.5; // Min 0.5s segment
-
     if (isDraggingHandle === 'start') {
-      startTime = Math.max(0, Math.min(endTime - minGap, targetTime));
+      startTime = Math.max(0, Math.min(endTime - MIN_DURATION, targetTime));
       videoPlayer.currentTime = startTime;
     } else if (isDraggingHandle === 'end') {
-      endTime = Math.min(videoDuration, Math.max(startTime + minGap, targetTime));
+      endTime = Math.min(videoDuration, Math.max(startTime + MIN_DURATION, targetTime));
       videoPlayer.currentTime = endTime;
     }
 
     updateTimelineUI();
     updateTimeDisplay();
   }
+
+  function handleTimelineKeydown(which, e) {
+    if (!Number.isFinite(videoDuration) || videoDuration <= 0) return;
+    const step = e.shiftKey ? 1.0 : 0.1;
+    let handled = true;
+
+    if (which === 'start') {
+      if (e.key === 'ArrowLeft') {
+        startTime = Math.max(0, startTime - step);
+      } else if (e.key === 'ArrowRight') {
+        startTime = Math.min(endTime - MIN_DURATION, startTime + step);
+      } else if (e.key === 'Home') {
+        startTime = 0;
+      } else if (e.key === 'End') {
+        startTime = Math.max(0, endTime - MIN_DURATION);
+      } else {
+        handled = false;
+      }
+      if (handled) videoPlayer.currentTime = startTime;
+    } else if (which === 'end') {
+      if (e.key === 'ArrowLeft') {
+        endTime = Math.max(startTime + MIN_DURATION, endTime - step);
+      } else if (e.key === 'ArrowRight') {
+        endTime = Math.min(videoDuration, endTime + step);
+      } else if (e.key === 'Home') {
+        endTime = Math.min(videoDuration, startTime + MIN_DURATION);
+      } else if (e.key === 'End') {
+        endTime = videoDuration;
+      } else {
+        handled = false;
+      }
+      if (handled) videoPlayer.currentTime = endTime;
+    }
+
+    if (handled) {
+      e.preventDefault();
+      updateTimelineUI();
+      updateTimeDisplay();
+    }
+  }
+
+  handleStart.addEventListener('keydown', (e) => handleTimelineKeydown('start', e));
+  handleEnd.addEventListener('keydown', (e) => handleTimelineKeydown('end', e));
 
   // Pointer / Touch Dragging
   handleStart.addEventListener('pointerdown', (e) => {
@@ -249,10 +424,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const distToEnd = Math.abs(clickTime - endTime);
 
     if (distToStart < distToEnd) {
-      startTime = Math.max(0, Math.min(endTime - 0.5, clickTime));
+      startTime = Math.max(0, Math.min(endTime - MIN_DURATION, clickTime));
       videoPlayer.currentTime = startTime;
     } else {
-      endTime = Math.min(videoDuration, Math.max(startTime + 0.5, clickTime));
+      endTime = Math.min(videoDuration, Math.max(startTime + MIN_DURATION, clickTime));
       videoPlayer.currentTime = endTime;
     }
     updateTimelineUI();
@@ -367,7 +542,7 @@ document.addEventListener('DOMContentLoaded', () => {
       loadVideoSource(blob, 'demo-unitools.webm', formatBytes(blob.size));
     } catch (err) {
       console.error('Lỗi tạo video mẫu:', err);
-      alert(`Trình duyệt không hỗ trợ tạo video mẫu tự động: ${err.message || err}. Vui lòng tải lên file video từ máy tính.`);
+      showToast(`Trình duyệt không hỗ trợ tạo video mẫu tự động: ${err.message || err}. Vui lòng tải lên file video từ máy tính.`, 'error', 6000);
     } finally {
       btnLoadDemo.disabled = false;
       btnLoadDemo.textContent = prevText;
@@ -502,7 +677,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // =========================================================================
   btnConvert.addEventListener('click', async () => {
     if (!currentVideoBlob) {
-      alert('Vui lòng chọn hoặc tải lên một file video.');
+      showToast('Vui lòng chọn hoặc tải lên một file video.', 'warning');
       return;
     }
 
@@ -561,7 +736,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (err) {
       console.error('Lỗi chuyển đổi GIF:', err);
       processingModal.classList.add('hidden');
-      alert(`Đã xảy ra lỗi khi tạo GIF: ${err.message || err}`);
+      showToast(`Đã xảy ra lỗi khi tạo GIF: ${err.message || err}`, 'error', 6000);
     }
   });
 
@@ -591,7 +766,7 @@ document.addEventListener('DOMContentLoaded', () => {
       btnShutdownServer.classList.add('hidden');
     } else {
       btnShutdownServer.addEventListener('click', async () => {
-        const confirmed = confirm('Bạn có chắc chắn muốn tắt server và thoát ứng dụng không?');
+        const confirmed = await showConfirm('Bạn có chắc chắn muốn tắt server và thoát ứng dụng không?', 'Tắt server');
         if (!confirmed) return;
 
         try {
@@ -800,15 +975,15 @@ document.addEventListener('DOMContentLoaded', () => {
   // History
   if (btnBgUndo) btnBgUndo.addEventListener('click', () => bgRemover.undo());
   if (btnBgRedo) btnBgRedo.addEventListener('click', () => bgRemover.redo());
-  if (btnBgReset) btnBgReset.addEventListener('click', () => {
-    if (confirm('Khôi phục lại ảnh ban đầu?')) bgRemover.reset();
+  if (btnBgReset) btnBgReset.addEventListener('click', async () => {
+    if (await showConfirm('Khôi phục lại ảnh ban đầu?', 'Khôi phục')) bgRemover.reset();
   });
 
   // Auto AI Remove Background
   if (btnAutoRemoveAI) {
     btnAutoRemoveAI.addEventListener('click', async () => {
       if (!bgRemover.originalImage) {
-        alert('Vui lòng chọn ảnh trước.');
+        showToast('Vui lòng chọn ảnh trước.', 'warning');
         return;
       }
 
@@ -821,7 +996,7 @@ document.addEventListener('DOMContentLoaded', () => {
           if (bgStatusText) bgStatusText.textContent = msg;
         });
       } catch (err) {
-        alert(`Lỗi tách nền: ${err.message || err}`);
+        showToast(`Lỗi tách nền: ${err.message || err}`, 'error', 6000);
       } finally {
         btnAutoRemoveAI.disabled = false;
         btnAutoRemoveAI.innerHTML = oldHtml;
@@ -971,7 +1146,7 @@ document.addEventListener('DOMContentLoaded', () => {
     btnSendToImagesToGif.addEventListener('click', async () => {
       const blob = await bgRemover.exportPNG();
       if (!blob) {
-        alert('Vui lòng chọn ảnh và xóa nền trước.');
+        showToast('Vui lòng chọn ảnh và xóa nền trước.', 'warning');
         return;
       }
 
@@ -986,7 +1161,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnExportStickerGif) {
     btnExportStickerGif.addEventListener('click', async () => {
       if (!stickerMaker.sourceImage) {
-        alert('Vui lòng chọn hoặc nạp một bức ảnh trước.');
+        showToast('Vui lòng chọn hoặc nạp một bức ảnh trước.', 'warning');
         return;
       }
 
@@ -1022,7 +1197,7 @@ document.addEventListener('DOMContentLoaded', () => {
         resultModal.classList.remove('hidden');
       } catch (err) {
         processingModal.classList.add('hidden');
-        alert(`Lỗi tạo Sticker: ${err.message || err}`);
+        showToast(`Lỗi tạo Sticker: ${err.message || err}`, 'error', 6000);
       }
     });
   }
@@ -1031,7 +1206,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnExportStickerPng) {
     btnExportStickerPng.addEventListener('click', async () => {
       if (!stickerMaker.sourceImage) {
-        alert('Vui lòng chọn ảnh trước.');
+        showToast('Vui lòng chọn ảnh trước.', 'warning');
         return;
       }
       const blob = await stickerMaker.exportStickerPNG();

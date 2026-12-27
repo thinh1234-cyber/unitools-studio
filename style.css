@@ -543,6 +543,20 @@ input:focus-visible,
   font-weight: 500;
 }
 
+.trim-readout {
+  display: block;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  background-color: var(--accent-subtle);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-chip);
+  padding: 5px 10px;
+  margin-top: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ==========================================================================
    Precision Dual-Handle Timeline Trimmer
    ========================================================================== */
@@ -938,6 +952,17 @@ input:focus-visible,
 .btn-success:hover:not(:disabled) {
   background-color: #0B654A;
   border-color: #0B654A;
+}
+
+.btn-danger {
+  background-color: var(--status-error);
+  border-color: var(--status-error);
+  color: #FFFFFF;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background-color: #A61E1E;
+  border-color: #A61E1E;
 }
 
 /* Solid cobalt AI button (no purple gradient) */
@@ -1521,6 +1546,127 @@ input:focus-visible,
   .modal-card {
     padding: 20px;
   }
+
+  .toast-container {
+    top: auto;
+    bottom: 12px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-width: none;
+  }
+}
+
+/* ==========================================================================
+   Toast Notifications & Confirm Modal
+   ========================================================================== */
+.toast-container {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(360px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-hairline);
+  border-left-width: 3px;
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-float);
+  font-size: 13px;
+  line-height: 1.4;
+  pointer-events: auto;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity var(--transition-base), transform var(--transition-base);
+}
+
+.toast-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.toast-leaving {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+.toast-info {
+  border-left-color: var(--accent);
+}
+
+.toast-success {
+  border-left-color: var(--status-ready);
+}
+
+.toast-warning {
+  border-left-color: #B45309;
+}
+
+.toast-error {
+  border-left-color: var(--status-error);
+}
+
+.toast-message {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.toast-close {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: var(--radius-chip);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.toast-close:hover {
+  background-color: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.confirm-modal-overlay {
+  z-index: 150;
+}
+
+.confirm-modal-card {
+  max-width: 380px;
+  padding: 22px 24px;
+  text-align: left;
+}
+
+.confirm-modal-message {
+  font-size: 14px;
+  color: var(--text-primary);
+  line-height: 1.5;
+  margin-bottom: 18px;
+}
+
+.confirm-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 /* Reduced motion preference */

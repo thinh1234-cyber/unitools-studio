@@ -31,6 +31,10 @@ class StickerMaker {
     this.previewTimer = null;
     this.isPlaying = true;
     this.lastExportInfo = null;
+
+    // Offscreen cache for crisp die-cut sticker border
+    this._borderCacheCanvas = null;
+    this._borderCacheKey = null;
   }
 
   async loadImage(fileOrBlob) {
@@ -45,6 +49,7 @@ class StickerMaker {
         cleanupUrl();
         this.sourceImage = img;
         this.sourceBlob = fileOrBlob;
+        this._borderCacheKey = null;
         this.currentFrame = 0;
         this.drawFrame(0);
         this.startPreview();
@@ -65,7 +70,11 @@ class StickerMaker {
   }
 
   setBorderWidth(width) {
-    this.borderWidth = parseInt(width, 10) || 0;
+    const nextWidth = parseInt(width, 10) || 0;
+    if (nextWidth !== this.borderWidth) {
+      this.borderWidth = nextWidth;
+      this._borderCacheKey = null;
+    }
     this.drawFrame(this.currentFrame);
   }
 
@@ -164,13 +173,12 @@ class StickerMaker {
         break;
     }
 
-    // Step 1: Draw White Sticker Outline if enabled
+    // Step 1: Draw cached die-cut sticker (border + image), or plain image if border disabled
     if (this.borderWidth > 0) {
       this._drawStickerBorder(targetCtx, -imgW / 2, -imgH / 2, imgW, imgH);
+    } else {
+      targetCtx.drawImage(this.sourceImage, -imgW / 2, -imgH / 2, imgW, imgH);
     }
-
-    // Step 2: Draw Main Image
-    targetCtx.drawImage(this.sourceImage, -imgW / 2, -imgH / 2, imgW, imgH);
 
     targetCtx.restore();
 
@@ -181,28 +189,50 @@ class StickerMaker {
   }
 
   /**
-   * Generates a thick sticker outline around transparent edges with drop shadow.
+   * Renders a crisp die-cut sticker outline using an offscreen cached white silhouette.
    */
   _drawStickerBorder(ctx, x, y, w, h) {
     const bw = this.borderWidth;
-    ctx.save();
+    const targetW = Math.max(1, Math.round(w));
+    const targetH = Math.max(1, Math.round(h));
+    const pad = Math.ceil(bw) + 2;
+    const cacheKey = `${bw}|${this.borderColor}|${targetW}x${targetH}`;
 
-    // Draw offset silhouette in multiple directions to build thick stroke
-    const steps = 16;
-    for (let i = 0; i < steps; i++) {
-      const angle = (i / steps) * Math.PI * 2;
-      const ox = Math.cos(angle) * bw;
-      const oy = Math.sin(angle) * bw;
+    if (!this._borderCacheCanvas || this._borderCacheKey !== cacheKey) {
+      // Build opaque silhouette mask matching the source image alpha
+      const silCanvas = document.createElement('canvas');
+      silCanvas.width = targetW;
+      silCanvas.height = targetH;
+      const silCtx = silCanvas.getContext('2d');
+      silCtx.drawImage(this.sourceImage, 0, 0, targetW, targetH);
+      silCtx.globalCompositeOperation = 'source-in';
+      silCtx.fillStyle = this.borderColor || '#FFFFFF';
+      silCtx.fillRect(0, 0, targetW, targetH);
 
-      // Use drop shadow or multi-draw
-      ctx.shadowColor = this.borderColor;
-      ctx.shadowBlur = bw * 1.2;
-      ctx.shadowOffsetX = ox;
-      ctx.shadowOffsetY = oy;
-      ctx.drawImage(this.sourceImage, x, y, w, h);
+      // Prepare offscreen cache canvas with padding for the outline ring
+      if (!this._borderCacheCanvas) {
+        this._borderCacheCanvas = document.createElement('canvas');
+      }
+      const cacheCanvas = this._borderCacheCanvas;
+      cacheCanvas.width = targetW + pad * 2;
+      cacheCanvas.height = targetH + pad * 2;
+      const cacheCtx = cacheCanvas.getContext('2d');
+
+      // Stamp the silhouette in a circular ring without shadowBlur
+      const steps = Math.max(16, Math.min(32, Math.round(bw * 2)));
+      for (let i = 0; i < steps; i++) {
+        const angle = (i / steps) * Math.PI * 2;
+        const ox = Math.cos(angle) * bw;
+        const oy = Math.sin(angle) * bw;
+        cacheCtx.drawImage(silCanvas, pad + ox, pad + oy);
+      }
+
+      // Draw source image cleanly on top once
+      cacheCtx.drawImage(this.sourceImage, pad, pad, targetW, targetH);
+      this._borderCacheKey = cacheKey;
     }
 
-    ctx.restore();
+    ctx.drawImage(this._borderCacheCanvas, x - pad, y - pad);
   }
 
   /**

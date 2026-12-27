@@ -8,9 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2.2">
-  <!-- FFmpeg.wasm CDN -->
-  <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.11.6/dist/ffmpeg.min.js" defer></script>
+  <link rel="stylesheet" href="style.css?v=2.3">
+  <!-- FFmpeg.wasm v0.12 CDN (single-threaded, no SharedArrayBuffer required) -->
+  <script src="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/umd/ffmpeg.js" crossorigin="anonymous" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.2/dist/umd/index.js" crossorigin="anonymous" defer></script>
   <!-- Gifshot Fallback (for environments without SharedArrayBuffer/COOP headers) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gifshot/0.3.2/gifshot.min.js" defer></script>
 </head>
@@ -205,6 +206,7 @@
 
         <!-- Instructional caption -->
         <p class="trim-hint">Chọn đoạn từ 2 đến 6 giây trong video để chuyển sang GIF.</p>
+        <span id="trimDurationReadout" class="trim-readout text-mono" aria-live="polite">Đoạn đã chọn: 0:00 → 0:06 (6.0s)</span>
 
         <!-- Dual-Handle Timeline Trimmer -->
         <div class="timeline-wrapper">
@@ -608,10 +610,12 @@
     </div>
   </div>
 
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="false"></div>
+
   <!-- Application Logic Modules -->
-  <script src="ffmpeg-engine.js?v=2.2" defer></script>
-  <script src="bg-remover.js?v=2.2" defer></script>
-  <script src="sticker-maker.js?v=2.2" defer></script>
-  <script src="app.js?v=2.2" defer></script>
+  <script src="ffmpeg-engine.js?v=2.3" defer></script>
+  <script src="bg-remover.js?v=2.3" defer></script>
+  <script src="sticker-maker.js?v=2.3" defer></script>
+  <script src="app.js?v=2.3" defer></script>
 </body>
 </html>
